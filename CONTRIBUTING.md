@@ -75,15 +75,33 @@ No database, API server or environment variable is required.
 
 The site renders product facts: versions, tool names, language counts, install
 snippets, editor capabilities. Those live in `src/data/*.generated.ts` and are
-generated from the product repository (the number of tools, the language
-inventory, the install script and the CLI help are the sources of truth).
+read from the product repository by this repo's pipeline in `scripts/`.
 
+```bash
+npm run data        # regenerate every generated file (needs ../backbencher-brain, built)
+npm run data:check  # fail if the committed copy is stale
+npm run verify      # data:check + typecheck + build
+```
+
+- **Never hand-edit a generated file.** Change the product source, then re-run
+  `npm run data`. The header of each file names the exact sources it reads.
 - Page copy may explain the data, but it must not hard-code a number that exists
-  in the data.
+  in it. `npm run verify-data` (run in CI) fails on a hand-typed table, tool or
+  language count in `src/app` or `src/components`.
+- If you cannot regenerate (no product checkout), open an issue quoting the
+  claim and the evidence you checked instead of patching the data.
 - Legal pages (`src/app/privacy`, `src/app/terms`) are hand-authored here; keep
   them consistent with the product's current licence and privacy behaviour.
-- Support answers are generated data too: propose an FAQ change in the product
-  repository, where the source answers live.
+- `src/data/support.generated.ts` is authored here. Its product numbers are
+  written as `{{tables}}`/`{{tools}}`/`{{analyzers}}`/`{{ids}}`/`{{aliases}}`
+  placeholders and resolved from `TRUTH` at render, so an answer cannot quote a
+  number the rest of the site disagrees with.
+- `src/data/atlas/*.json` is a captured recording, not a live query. Rebuild it
+  with `npm run data:atlas`, which captures the raw `bb_analyze`/`bb_impact`
+  responses into `.atlas-work/` and composes the digest-stamped datasets from
+  them. It needs a built product checkout with a live index, so it is not part
+  of `data:check` — regenerate it deliberately, and its own digest verifies the
+  result was not hand-edited.
 
 ## Where styles live
 

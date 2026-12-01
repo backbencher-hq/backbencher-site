@@ -1,4 +1,4 @@
-import { SUPPORT_QA } from "@/data/support.generated"
+import { SUPPORT_QA, resolveSupportText } from "@/data/support.generated"
 
 // FAQPage structured data for /support — the expandable FAQ rich result in
 // search. Derived from the same array the page renders (support.generated.ts),
@@ -9,8 +9,8 @@ export function SupportJsonLd() {
     "@type": "FAQPage",
     mainEntity: SUPPORT_QA.map((f) => ({
       "@type": "Question",
-      name: f.q,
-      acceptedAnswer: { "@type": "Answer", text: f.a },
+      name: resolveSupportText(f.q),
+      acceptedAnswer: { "@type": "Answer", text: resolveSupportText(f.a) },
     })),
   }
   // Escape `<` as \u003c: answers quote commands like `bb tool <name>`, and a

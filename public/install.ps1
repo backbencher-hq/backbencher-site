@@ -181,14 +181,18 @@ switch ($Channel) {
 
 Write-Host ""
 
-# Create default config with bb_* tool permissions (no TUI prompts)
-$ConfigDir = "$HOME\.config\opencode"
-$ConfigFile = "$ConfigDir\opencode.json"
-if (!(Test-Path $ConfigDir)) { New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null }
-if (!(Test-Path $ConfigFile)) {
-  $DefaultConfig = @'
+# Optional: register the bb_* tool permissions in an opencode config.
+# Opt-in (BB_WRITE_OPENCODE_CONFIG=1) for the same reason as install.sh: this
+# script used to create or overwrite another application's config unprompted.
+if ($env:BB_WRITE_OPENCODE_CONFIG -eq "1") {
+  # The Windows location. The previous "$HOME\.config\opencode" is the
+  # Unix path, so on PowerShell this wrote a config no opencode install reads.
+  $ConfigDir = Join-Path $env:USERPROFILE ".config\opencode"
+  $ConfigFile = "$ConfigDir\opencode.json"
+  if (!(Test-Path $ConfigDir)) { New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null }
+  if (!(Test-Path $ConfigFile)) {
+    $DefaultConfig = @'
 {
-  "$schema": "https://backbencher.cc/config.json",
   "permission": {
     "bb_search": "allow",
     "bb_ask": "allow",
@@ -209,8 +213,15 @@ if (!(Test-Path $ConfigFile)) {
   }
 }
 '@
-  Set-Content -Path $ConfigFile -Value $DefaultConfig
+    Set-Content -Path $ConfigFile -Value $DefaultConfig
+    Write-Host "Granted bb_* tool permissions in $ConfigFile"
+  } else {
+    Write-Host "Note: $ConfigFile already exists - left unchanged. Add the bb_* permissions yourself if you want them."
+  }
+} else {
+  Write-Host "Tip: set BB_WRITE_OPENCODE_CONFIG=1 to grant bb_* tool permissions in opencode."
 }
+
 
 Write-Host ""
 if ($InstalledVia -eq "npm") {

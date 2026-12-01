@@ -38,8 +38,10 @@ All tokens live in `src/app/instrument.css`, scoped to `.instr`:
 - gold `#e7a13e` (freshness / secondary data), steel `#86a9c9` (structural tier)
 
 Text on graphite must clear WCAG AA: 4.5:1 for body-sized text, 3:1 for large
-text and focus rings. The measured pairs are in `CONTRIBUTING.md`; re-measure
-before adding a colour.
+text and focus rings. Measured on the shipped tokens (background `#0a0b0d`,
+raised surface `#101215`): ink 15.9:1, body 8.9:1, muted 5.3:1, ember 6.4:1, soft
+ember 11.1:1, gold 9.0:1, steel 8.0:1 — the worst pair clears AA with margin.
+Re-measure before adding a colour.
 
 ## Layout
 

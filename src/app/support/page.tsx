@@ -1,6 +1,6 @@
 import Link from "next/link"
 import type { Metadata } from "next"
-import { FAQ_SECTIONS, SUPPORT_QA, SUPPORT_CHANNELS } from "@/data/support.generated"
+import { FAQ_SECTIONS, SUPPORT_QA, SUPPORT_CHANNELS, resolveSupportText } from "@/data/support.generated"
 import type { SupportQA } from "@/data/support.generated"
 import { SupportJsonLd } from "@/components/SupportJsonLd"
 import { InstrumentShell } from "@/components/instrument/InstrumentShell"
@@ -78,8 +78,8 @@ const SECTIONS: FaqSection[] = (() => {
     items: bucket.items.map((item) => {
       n += 1
       return {
-        q: item.q,
-        a: item.a,
+        q: resolveSupportText(item.q),
+        a: resolveSupportText(item.a),
         num: String(n).padStart(2, "0"),
         anchor: unique(`q-${slugify(item.q) || "question"}`, "q-question"),
       }

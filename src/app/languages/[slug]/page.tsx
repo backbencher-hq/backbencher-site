@@ -51,14 +51,13 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   if (!parser) return { title: "Language not found" }
   const reach = emittedTypes(parser.emits).length
   return {
-    // `absolute`, because the root layout's "%s | Backbencher" template does
-    // not reach a route two segments down — /languages/layout.tsx declares a
-    // plain string title, which ends the chain — and a nested page must not
-    // depend on where that chain happens to stop. Writing the suffix here keeps
-    // this title exactly what it says, and immune to a fix elsewhere. The family
-    // name makes it unique across every route on the site.
+    // `absolute`, so the title is exactly this string and does not inherit the
+    // root template. The family name makes it unique across every route, and it
+    // is kept under 60 characters so a search result shows all of it.
     title: {
-      absolute: `${parser.name} — the symbols bb records, and where it stops | Backbencher`,
+      absolute: `${parser.name} analyzers in bb — what the index records`,
+      // Kept under 60 characters so a search result shows the whole title;
+      // the old suffix pushed most families past 65.
     },
     // Unique per family for the same reason: the extensions, the recorded
     // symbols and the size of the emitted vocabulary are all family-specific, so
@@ -340,7 +339,7 @@ export default async function LanguageDetailPage({ params }: { params: Params })
             for {parser.name}, read while the page rendered — the same row <Link href="/languages">the register</Link>{" "}
             reads, so the two surfaces cannot tell two stories. Every relationship type listed as constructed appears
             in <code>src/ast/real-*</code>, the analyzer modules bb ships. bb answers from a local store
-            over {PARSERS.length} languages ({TRUTH.languages.classified} registry ids, three of them aliases).
+            over {PARSERS.length} analyzers ({TRUTH.languages.classified} registry ids, {TRUTH.languages.grammarAliases.length + TRUTH.languages.analyzerAliases.length} of them alias ids).
              There is no benchmark on this page: every claim here is one you can go and read in the source.
           </p>
         </div>

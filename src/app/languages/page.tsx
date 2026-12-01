@@ -1,14 +1,20 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { PARSERS, RELATIONSHIP_TYPES } from "@/data/brain-languages"
+import { TRUTH } from "@/data/truth.generated"
 import { DEPTH_COVERAGE } from "@/data/language-depth"
 import { languageHref } from "@/data/language-depth/slugs"
 import { InstrumentShell } from "@/components/instrument/InstrumentShell"
 
+/** Families that answer to more than one registry id. */
+const ALIAS_FAMILY_COUNT = PARSERS.filter((parser) => parser.ids.length > 1).length
+
 export const metadata: Metadata = {
-  title: "Languages — 50 analyzers, one index",
-  description:
-    "Every language Backbencher indexes, the relationship vocabulary each analyzer constructs, and the three alias registry ids that share a parent analyzer.",
+  // Both counts are derived. The old literals ("50 analyzers", "three alias
+  // registry ids") went stale the moment the engine gained a language, and the
+  // alias count was already wrong relative to the register's own grouping.
+  title: `Languages — ${PARSERS.length} analyzers, one index`,
+  description: `Every language Backbencher indexes, the relationship vocabulary each analyzer constructs, and the ${ALIAS_FAMILY_COUNT} registry ids that share a parent analyzer.`,
   alternates: { canonical: "/languages" },
 }
 
@@ -123,7 +129,7 @@ export default function LanguagesPage() {
           <div className="instr-next-grid">
             <Link className="instr-next" href="/docs#how-the-index-works">
               <strong>How the index is built →</strong>
-              <span>Parsing, storage and the 16 tables the index writes.</span>
+              <span>Parsing, storage and the {TRUTH.tables.total} tables the index writes.</span>
             </Link>
             <Link className="instr-next" href="/docs#first-index">
               <strong>Index your first project →</strong>

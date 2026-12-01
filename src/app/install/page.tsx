@@ -58,7 +58,11 @@ export default function InstallPage() {
               <div className="instr-cmd-row">
                 <CopyCommand command="curl -fsSL https://backbencher.cc/install.sh | bash" />
               </div>
-              <p className="instr-note">Falls back to a release binary only when npm is unavailable.</p>
+              <p className="instr-note">
+                npm is required in practice: the shipped installers fall back to a prebuilt release
+                binary, but no release currently publishes standalone binaries, so npm is the only
+                path that works today. The installer says so instead of failing at a 404.
+              </p>
             </div>
             <div className="instr-surface">
               <p className="instr-surface-label">PowerShell installer</p>
@@ -67,7 +71,10 @@ export default function InstallPage() {
               <div className="instr-cmd-row">
                 <CopyCommand command="irm https://backbencher.cc/install.ps1 | iex" />
               </div>
-              <p className="instr-note">A release fallback lands in %USERPROFILE%\.local\bin.</p>
+              <p className="instr-note">
+                npm is required in practice — see the shell-installer note. A release fallback would
+                land in %USERPROFILE%\.local\bin, but no current release ships a prebuilt binary.
+              </p>
             </div>
           </div>
         </section>
@@ -146,9 +153,11 @@ bb stats`}</pre>
             </div>
           </div>
           <p className="instr-note">
-            Node.js &gt;= 18 is required for npm installs. The installers do not modify shell profiles
-            silently: they print the line to add, and each failure names the exact URL or command
-            that was tried.
+            Node.js &gt;= 18 is required for npm installs. The installers do not modify shell
+            profiles, and they do not touch any other application&rsquo;s configuration unless you
+            ask: <code>BB_WRITE_OPENCODE_CONFIG=1</code> grants the bb tool permissions in an
+            opencode config, and it only ever adds a grant. Every failure names the exact URL or
+            command that was tried.
           </p>
         </section>
 

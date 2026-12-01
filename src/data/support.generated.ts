@@ -1,10 +1,23 @@
-// Generated in the product repository from its FAQ source. Do not edit by hand.
+// AUTHORED HERE, VERIFIED AGAINST GENERATED FACTS.
+//
+// This file was described as "generated from the product FAQ source", but that
+// source (website/faq.md in the product repo) was removed when the site became
+// its own repository, and no generator in this repo can reach it. Rather than
+// keep a provenance line that was false, the answers are now authored here and
+// the product numbers they quote are DERIVED at render time (see FAQ_DERIVED
+// below) or checked by scripts/generate-support.mts.
 //
 // The support page renders these answers grouped by section and SupportJsonLd
 // derives the FAQPage JSON-LD from the same array, so the structured data and
-// the page cannot disagree. Answers are normalized plain text (markdown stripped,
-// links kept as "label (href)"). The footer fields (source, truth cross-check)
-// describe provenance for maintainers, not rendered product claims.
+// the page cannot disagree. Answers are plain text (markdown-light: **bold**
+// and `code` are rendered by RichText; links are kept as "label (href)").
+//
+// EDITING: change an answer here. Numbers that exist in TRUTH must be written as
+// one of the placeholders in FAQ_DERIVED — never typed — so an answer cannot
+// outlive the fact it quotes.
+import { TRUTH } from "./truth.generated"
+import { PARSERS } from "./brain-languages"
+
 export interface SupportQA {
   q: string
   section: string
@@ -64,7 +77,7 @@ export const SUPPORT_QA: SupportQA[] = [
   {
     q: "What is Backbencher?",
     section: "The product",
-    a: "Backbencher — bb for short — is a local-first code intelligence engine. It indexes your codebase into a local SQLite database (16 tables: symbols, source bounds, imports, relationships), and exposes 16 agent tools over MCP plus a CLI for code search, symbol extraction, call-graph analysis, relationship mapping, diagnostics, and guarded edits. It supports 50 languages (the registry carries 53 ids — TSX, Sass and Terraform are aliases served by the TypeScript, CSS and HCL analyzers, so every id resolves to a real grammar).",
+    a: "Backbencher — bb for short — is a local-first code intelligence engine. It indexes your codebase into a local SQLite database ({{tables}} tables: symbols, source bounds, imports, relationships, analysis history, embeddings and index status), and exposes {{tools}} agent tools over MCP plus a CLI for code search, symbol extraction, call-graph analysis, relationship mapping, diagnostics, and guarded edits. It supports {{analyzers}} analyzers covering {{ids}} registry ids — every id resolves to a real tree-sitter grammar, and {{aliases}} of them share another id's grammar or analyzer rather than adding one.",
   },
   {
     q: "Does my code leave my machine?",
@@ -154,7 +167,7 @@ export const SUPPORT_QA: SupportQA[] = [
   {
     q: "What is the difference between the CLI commands and the agent tools?",
     section: "MCP / agent integration",
-    a: "The CLI (bb index, bb stats, bb doctor, …) is what you run in a terminal. The 16 MCP tools (bb_search, bb_edit, …) are what your agent calls. Tool names are not shell subcommands — run them via bb tool <name> if you want to invoke one manually. The full command and flag reference is in the docs (/docs#cli-reference).",
+    a: "The CLI (bb index, bb stats, bb doctor, …) is what you run in a terminal. The {{tools}} MCP tools (bb_search, bb_edit, …) are what your agent calls. Tool names are not shell subcommands — run them via bb tool <name> if you want to invoke one manually. The full command and flag reference is in the docs (/docs#cli-reference).",
   },
   {
     q: "Which tools does the MCP server expose?",
@@ -167,6 +180,27 @@ export const SUPPORT_QA: SupportQA[] = [
     a: "Read tools were re-verified to answer from committed indexes in milliseconds (warm bb_health on a 2,681-file / ~159k-symbol repo measures in the tens of milliseconds). The deep checks (--integrity, complete freshness scans) are opt-in and slower by design — the default path never pays for them.",
   },
 ]
+
+// Derived values for the placeholders above. Resolved once, from TRUTH, so an
+// answer states the same counts the rest of the site does — the homepage and the
+// FAQ used to disagree (18 tables there, 16 here) because both were typed.
+
+export const FAQ_DERIVED: Record<string, string> = {
+  tables: String(TRUTH.tables.total),
+  tools: String(TRUTH.tools.length),
+  analyzers: String(PARSERS.length),
+  ids: String(TRUTH.languages.classified),
+  aliases: String(TRUTH.languages.grammarAliases.length + TRUTH.languages.analyzerAliases.length),
+}
+
+/** Fill `{{name}}` placeholders from FAQ_DERIVED; an unknown name is a build error. */
+export function resolveSupportText(text: string): string {
+  return text.replace(/\{\{(\w+)\}\}/g, (whole, name: string) => {
+    const value = FAQ_DERIVED[name]
+    if (value === undefined) throw new Error(`support.generated: unknown placeholder ${whole}`)
+    return value
+  })
+}
 
 export const SUPPORT_CHANNELS = [
   {

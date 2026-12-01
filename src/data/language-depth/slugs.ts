@@ -5,7 +5,7 @@
 // A mechanical slugifier collides. "C", "C++" and "C#" all reduce to "c";
 // "HCL / Terraform" mechanically reduces to
 // "hcl-terraform", which is nobody's idea of the name. A detail page whose
-// address is wrong is a permanent wart, so the 45 URLs are written down here
+// address is wrong is a permanent wart, so the URLs are written down here
 // and every language surface reads them from this one map.
 //
 // Contract:

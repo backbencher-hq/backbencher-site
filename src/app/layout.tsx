@@ -46,8 +46,12 @@ const archivo = localFont({
 const TOOL_COUNT = TRUTH.tools.length
 const SITE_URL = "https://backbencher.cc"
 
+// Derived, never typed: DESIGN.md's rule is that no product fact is written
+// into a page, and this string is the live <meta name="description"> on every
+// route that does not override it. It used to hard-code "16 MCP tools" one line
+// below `TOOL_COUNT`, which is the exact drift the rule exists to prevent.
 const DESCRIPTION =
-  "bb indexes your repository into a local graph of symbols, imports and call edges. 16 MCP tools answer from it — with the file, line and evidence behind every answer."
+  `bb indexes your repo into a local graph of symbols and calls. ${TOOL_COUNT} MCP tools answer with the file, line and evidence behind every claim.`
 
 export const viewport: Viewport = {
   themeColor: "#0a0b0d",
@@ -84,7 +88,7 @@ export const metadata: Metadata = {
     locale: "en_US",
     url: SITE_URL,
     title: "Backbencher — local code intelligence that shows its evidence",
-    description: `A local code index and ${TOOL_COUNT} MCP tools that answer from stored facts — with the file, line and evidence tier behind every answer.`,
+    description: `A local code index and ${TOOL_COUNT} MCP tools that answer from stored facts — with the file, line and evidence tier behind each answer.`,
     siteName: "Backbencher",
     images: [
       {
@@ -98,7 +102,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Backbencher — local code intelligence that shows its evidence",
-    description: `A local code index and ${TOOL_COUNT} MCP tools that answer from stored facts — with the file, line and evidence tier behind every answer.`,
+    description: `A local code index and ${TOOL_COUNT} MCP tools that answer from stored facts — with the file, line and evidence tier behind each answer.`,
     images: ["/social-share.png"],
   },
   manifest: "/site.webmanifest",

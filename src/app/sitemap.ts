@@ -31,7 +31,7 @@ const ROUTES: { path: string; priority: number; changeFrequency: "monthly" | "we
 
 // The per-language detail pages. They are one route on disk (`[slug]`) that
 // statically expands to one page per display family, so they cannot be listed
-// as literals above without hand-maintaining 45 lines that would silently rot
+// as literals above without hand-maintaining one line per family, which would silently rot
 // whenever a family is added to the dataset. The URL contract itself is declared
 // once in data/language-depth/slugs.ts and is what the pages are generated from,
 // so the sitemap and the route table cannot disagree about which languages have

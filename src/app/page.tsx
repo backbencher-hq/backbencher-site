@@ -19,10 +19,18 @@ import { JsonLd } from "@/components/JsonLd"
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
-  title: "Backbencher (bb) — local code intelligence that shows its evidence",
+  title: "Backbencher (bb) — code intelligence with evidence",
 }
 
 const map = heroMap as unknown as HeroMap
+
+// The freshness figures come from the recorded answer itself, not from this
+// page: the badge used to hard-code "12/21 files fresh" and kept claiming it
+// after the dataset behind it was regenerated.
+const FRESHNESS_LINE = (() => {
+  const m = /index: (\d+)\/(\d+) files fresh/.exec(map.answer.evidence)
+  return m ? `${m[1]}/${m[2]} files fresh · rest declared` : "freshness declared in the answer"
+})()
 
 const REGISTRY_IDS = PARSERS.reduce((total, family) => total + family.ids.length, 0)
 const COMMAND = "npm install -g @backbencher/brain"
@@ -133,21 +141,25 @@ export default function HomePage() {
                 <b>{TRUTH.tools.length}</b> MCP tools
               </li>
               <li>
-                <b>{TRUTH.tables}</b> SQLite tables
+                <b>{TRUTH.tables.total}</b> SQLite tables
               </li>
               <li>
                 <b>MIT</b> · local-first
               </li>
             </ul>
             <p className="instr-provenance">
-              The panel is a recorded response from this repository’s index — not a mockup.
+              The panel is a recorded bb answer from this project’s index — not a mockup. It is a
+              capture, not a live query: the freshness line describes the index at capture time, so
+              some of those files have changed since.
             </p>
           </div>
 
           <figure className="instr-panel" aria-label="A recorded bb_impact answer over this project's index">
             <div className="instr-panel-head">
-              <span className="instr-panel-tag">bb_impact · recorded over this index</span>
-              <span className="instr-badge">12/21 files fresh · rest declared</span>
+              <span className="instr-panel-tag">
+                bb_impact · recorded {map.generatedAt.slice(0, 10)} over this project&rsquo;s index
+              </span>
+              <span className="instr-badge">{FRESHNESS_LINE}</span>
             </div>
             <p className="instr-question">
               What breaks if I rename <span>{claimed[0]?.symbol ?? "resolveEmbeddingConfig"}</span>?

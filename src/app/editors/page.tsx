@@ -26,16 +26,24 @@ const DISPLAY_NAMES: Record<string, string> = {
 }
 
 function displayName(id: string): string {
-  const known = DISPLAY_NAMES[id]
+  const known: string | undefined = DISPLAY_NAMES[id]
   if (known) return known
   return id === id.toLowerCase() ? id.toUpperCase() : id
 }
 
-const REGISTRY_IDS = F.launchLanguages.length
-const ALIAS_IDS = new Set(F.analyzerAliases)
-const ALIAS_COUNT = F.analyzerAliases.length
-const ANALYZER_ROUTES = REGISTRY_IDS - ALIAS_COUNT
-const ALIAS_NAMES = F.analyzerAliases.map(displayName).join(', ')
+// The editor's launch set is counted in REGISTRY IDS (what bb_lsp answers for),
+// not in analyzers. An id can share another id's grammar (sass -> css) or its
+// analyzer (tsx -> typescript) without being a separate analyzer, so the
+// analyzer count is its own number and must not be derived by subtraction from
+// the wrong denominator: that is how this page came to call 52 "52 registry ids"
+// while the registry holds 53.
+const LAUNCH_IDS = F.launchLanguages.length
+const ALIAS_IDS = new Set<string>([...F.grammarAliases, ...F.analyzerAliases])
+const GRAMMAR_ALIAS_IDS = new Set<string>(F.grammarAliases)
+const LAUNCH_ALIAS_COUNT = F.launchLanguages.filter((id) => ALIAS_IDS.has(id)).length
+const LAUNCH_ANALYZERS = LAUNCH_IDS - LAUNCH_ALIAS_COUNT
+const LAUNCH_SET = new Set<string>(F.launchLanguages)
+const ALIAS_NAMES = [...ALIAS_IDS].filter((id) => LAUNCH_SET.has(id)).map(displayName).join(', ')
 const OUTSIDE_NAMES = F.outsideEditor.map(displayName).join(', ')
 
 const FEATURES: Array<{ title: string; body: string; editor?: string }> = [
@@ -105,18 +113,20 @@ const SETUP: Array<{ id: string; name: string; kind: string; steps: string }> = 
   },
 ]
 
-const INTEGRATIONS = new Map(F.integrations.map((integration) => [integration.id, integration]))
+type IntegrationId = (typeof F.integrations)[number]['id']
+const INTEGRATIONS = new Map<IntegrationId, (typeof F.integrations)[number]>(
+  F.integrations.map((integration) => [integration.id, integration]),
+)
 
 function scopeFor(id: string): string {
-  const integration = INTEGRATIONS.get(id)
+  const integration = INTEGRATIONS.get(id as IntegrationId)
   if (!integration) return 'the same server entry'
-  if (integration.languages.length >= REGISTRY_IDS) return `all ${REGISTRY_IDS} registry ids`
+  if (integration.languages.length >= LAUNCH_IDS) return `all ${LAUNCH_IDS} launch ids`
   return integration.languages.map(displayName).join(', ')
 }
 
 export default function EditorsPage() {
   const ext = F.extension
-  const versionRow = F.versionMatrix[0]
 
   return (
     <InstrumentShell active="/editors">
@@ -134,7 +144,7 @@ export default function EditorsPage() {
             replacement: {F.exclusions.join(', ')}.
           </p>
           <p className="instr-page-meta">
-            {ext.displayName} v{ext.version} · {REGISTRY_IDS} registry ids · requires bb_lsp ≥{' '}
+            {ext.displayName} v{ext.version} · {LAUNCH_IDS} launch ids · requires bb_lsp ≥{' '}
             {ext.minServerVersion}
           </p>
         </header>
@@ -181,13 +191,13 @@ export default function EditorsPage() {
         <section id="languages" className="instr-section">
           <h2 className="instr-section-title">Every analyzer is in the launch set.</h2>
           <p className="instr-section-lead">
-            The launch set is the same analyzer inventory the CLI indexes with: {REGISTRY_IDS}{' '}
-            registry ids across {ANALYZER_ROUTES} analyzers, one server and no per-language
-            configuration. {ALIAS_COUNT} of those ids — {ALIAS_NAMES} — are alias ids answered by
-            their parent analyzer rather than extra languages; {OUTSIDE_NAMES} is outside the
-            editor launch set.
+            The launch set is the same analyzer inventory the CLI indexes with: {LAUNCH_IDS}{' '}
+            launch ids across {LAUNCH_ANALYZERS} analyzers, one server and no per-language
+            configuration. {LAUNCH_ALIAS_COUNT} of those ids — {ALIAS_NAMES} — are alias ids
+            answered by a parent analyzer rather than extra languages; {OUTSIDE_NAMES} is outside
+            the editor launch set.
           </p>
-          <ul className="editors-langs" aria-label={`${REGISTRY_IDS} launch registry ids`}>
+          <ul className="editors-langs" aria-label={`${LAUNCH_IDS} launch registry ids`}>
             {F.launchLanguages.map((id) => (
               <li className="editors-lang" key={id}>
                 <span className="editors-lang-name">{displayName(id)}</span>
@@ -197,8 +207,8 @@ export default function EditorsPage() {
           </ul>
           <p className="instr-note">
             An alias id shares its parent analyzer’s code path and relationship vocabulary; it
-            is a separate registry entry, not a separate language. {ANALYZER_ROUTES} of the{' '}
-            {REGISTRY_IDS} ids are analyzers.
+            is a separate registry entry, not a separate language. {LAUNCH_ANALYZERS} of the{' '}
+            {LAUNCH_IDS} ids are analyzers.
           </p>
         </section>
 
@@ -228,8 +238,8 @@ export default function EditorsPage() {
             <p className="editors-callout-body">
               The VS Code extension is attached to the GitHub release as{' '}
               <code>bb-lsp-vscode-{F.extension.version}.vsix</code>; it is not on a marketplace yet.
-              The {versionRow.extension} extension line requires a server that reports version{' '}
-              {versionRow.minServer} or newer, and refuses a server that will not state its version.
+              The {ext.version} extension line requires a server that reports version{' '}
+              {ext.minServerVersion} or newer, and refuses a server that will not state its version.
             </p>
             <p className="editors-callout-body">
               Editor configuration and the server live in the{' '}

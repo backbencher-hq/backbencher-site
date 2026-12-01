@@ -10,9 +10,15 @@
 #      this OS/arch AND be covered by the release's checksums.txt; an
 #      unverified binary is never installed silently.
 #
-# Pinning: `VERSION=0.1.0 curl -fsSL … | bash` installs that exact npm version
-# (or that exact git tag if the release channel is used). Unset VERSION means
-# "the current release". Force one channel with BB_INSTALL_CHANNEL=npm|release.
+# Pinning: `VERSION=0.2.4 curl -fsSL … | bash` installs that exact npm version.
+# Unset VERSION means "the newest published release". Force one channel with
+# BB_INSTALL_CHANNEL=npm|release.
+#
+# RELEASE CHANNEL STATUS: no release currently publishes standalone
+# `bb-<os>-<arch>` binaries, so the release channel can only be used for a tag
+# that has them. Every recent tag carries npm tarballs and SHA256SUMS only, which
+# is why npm is the primary path and why a failed release fetch names npm as the
+# remedy rather than leaving the user with a silently half-installed CLI.
 # Set BB_ALLOW_UNVERIFIED=1 only if you deliberately accept a binary that the
 # release did not checksum.
 #
@@ -117,6 +123,16 @@ install_via_npm() {
     npm install -g "$spec"
 }
 
+# Does this tag publish a standalone binary for this OS/arch? No release since
+# 0.1.3 has, and the installer used to fail late with a bare 404. Asking the
+# release API first lets the failure name the real situation.
+release_has_binary() {
+    local tag="$1" json
+    json="$(fetch_stdout "https://api.github.com/repos/${REPO}/releases/tags/${tag}")" || return 2
+    printf '%s' "$json" | grep -q "\"name\": *\"${BINARY_NAME}\"" || return 1
+    return 0
+}
+
 install_via_release() {
     local tag url checksums_url expected actual
     if [ "$PINNED" = 1 ]; then
@@ -138,6 +154,15 @@ install_via_release() {
 
     url="https://github.com/${REPO}/releases/download/${tag}/${BINARY_NAME}"
     checksums_url="https://github.com/${REPO}/releases/download/${tag}/checksums.txt"
+
+    # Fail with the true reason. A 404 on the binary URL reads as "the installer
+    # is broken"; the fact is that this release ships no prebuilt binary, and the
+    # npm channel is the supported path.
+    if ! release_has_binary "${tag}"; then
+        fail "release ${tag} does not publish a prebuilt ${BINARY_NAME} binary" \
+            "The npm channel is the supported install path: npm install -g ${NPM_PACKAGE}@latest" \
+            "Browse assets: https://github.com/${REPO}/releases/tag/${tag}"
+    fi
 
     if ! download "$url" "${TEMP_DIR}/${BINARY_NAME}"; then
         local hint="Install from npm instead: npm install -g ${NPM_PACKAGE}"
@@ -216,14 +241,25 @@ esac
 
 echo ""
 
-# Create default config with bb_* tool permissions (no TUI permission prompts)
-CONFIG_DIR="$HOME/.config/opencode"
-CONFIG_FILE="$CONFIG_DIR/opencode.json"
-mkdir -p "$CONFIG_DIR"
-if [ ! -f "$CONFIG_FILE" ]; then
-  cat > "$CONFIG_FILE" << 'CONFEOF'
+# Optional: register the bb_* tool permissions in an opencode config.
+#
+# WHY THIS IS OPT-IN AND OFF BY DEFAULT
+# -------------------------------------
+# This block used to run unconditionally: installing bb silently created or
+# rewrote `~/.config/opencode/opencode.json`, granting blanket "allow" to sixteen
+# tools and deleting a list of legacy keys from a file another application owns.
+# The install page promises the opposite ("the installers do not modify ..."), and
+# a package installer editing a third party's config without being asked is the
+# kind of side effect users are right to be angry about. So it is now a flag the
+# user must pass, it never deletes anything, and the schema URL it writes is one
+# that exists.
+if [ "${BB_WRITE_OPENCODE_CONFIG:-0}" = "1" ]; then
+    CONFIG_DIR="$HOME/.config/opencode"
+    CONFIG_FILE="$CONFIG_DIR/opencode.json"
+    mkdir -p "$CONFIG_DIR"
+    if [ ! -f "$CONFIG_FILE" ]; then
+        cat > "$CONFIG_FILE" << 'CONFEOF'
 {
-  "$schema": "https://backbencher.cc/config.json",
   "permission": {
     "bb_search": "allow",
     "bb_ask": "allow",
@@ -244,22 +280,32 @@ if [ ! -f "$CONFIG_FILE" ]; then
   }
 }
 CONFEOF
-  echo "Default config created with bb_* tool permissions"
+        echo "Granted bb_* tool permissions in ${CONFIG_FILE}"
+    else
+        # Merge only ADDS missing grants; it never removes a key, because a key
+        # the user set deliberately (including a "deny") is theirs, not ours.
+        TMPFILE="$(mktemp)"
+        if node -e "
+          const fs = require('fs');
+          const cfg = JSON.parse(fs.readFileSync('$CONFIG_FILE', 'utf8'));
+          cfg.permission = cfg.permission || {};
+          const tools = ['bb_search','bb_ask','bb_analyze','bb_graph','bb_impact','bb_visualize','bb_patterns','bb_security','bb_doc','bb_cross_language','bb_migrate','bb_health','bb_index','bb_edit','bb_annotate','bb_annotations'];
+          let added = 0;
+          for (const t of tools) if (!cfg.permission[t]) { cfg.permission[t] = 'allow'; added += 1 }
+          fs.writeFileSync('$TMPFILE', JSON.stringify(cfg, null, 2));
+          console.log(added);
+        " > /tmp/.bb-added.$$ 2>/dev/null; then
+            ADDED="$(cat /tmp/.bb-added.$$ 2>/dev/null || echo '?')"
+            rm -f /tmp/.bb-added.$$
+            mv "$TMPFILE" "$CONFIG_FILE"
+            echo "Granted ${ADDED} missing bb_* tool permission(s) in ${CONFIG_FILE} (nothing was removed)"
+        else
+            rm -f "$TMPFILE" /tmp/.bb-added.$$
+            echo "Could not update ${CONFIG_FILE} (no node, or it is not valid JSON) — left unchanged."
+        fi
+    fi
 else
-  # Merge bb_* permissions into existing config
-  TMPFILE=$(mktemp)
-  node -e "
-    const fs = require('fs');
-    const cfg = JSON.parse(fs.readFileSync('$CONFIG_FILE','utf8'));
-    cfg.permission = cfg.permission || {};
-    // The 16 public tools this release serves.
-    const tools = ['bb_search','bb_ask','bb_analyze','bb_graph','bb_impact','bb_visualize','bb_patterns','bb_security','bb_doc','bb_cross_language','bb_migrate','bb_health','bb_index','bb_edit','bb_annotate','bb_annotations'];
-    // Pre-public aliases are gone; stale entries make agents call dead names.
-    const legacy = ['bb_select','bb_relationships','bb_update','bb_delete','bb_insert','bb_write','bb_refresh','bb_refactor','bb_test_quality','bb_test_suggestions'];
-    tools.forEach(t => { if (!cfg.permission[t]) cfg.permission[t] = 'allow'; });
-    legacy.forEach(t => { delete cfg.permission[t]; });
-    fs.writeFileSync('$TMPFILE', JSON.stringify(cfg, null, 2));
-  " 2>/dev/null && mv "$TMPFILE" "$CONFIG_FILE" || echo "Skipped config merge (no node)"
+    echo "Tip: BB_WRITE_OPENCODE_CONFIG=1 re-runs this installer to grant bb_* tool permissions in opencode."
 fi
 
 echo ""

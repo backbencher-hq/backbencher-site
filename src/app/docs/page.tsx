@@ -85,6 +85,10 @@ const PHASE_ROW: Record<string, string> = {
     "Recomputed for the touched symbols, plus every symbol whose in-degree changed because of the edit.",
   taint: "Resolution re-processes only the flows that are still unresolved.",
   health: "Recomputed (cheap SQL aggregates).",
+  integrity:
+    "The post-index health check the indexer runs itself (symbol, relationship, import, embedding-coverage and index-status checks). Embedding coverage is deferred while vectors are still draining, so a half-written table is never graded as keyword-only.",
+  vectorBlobs:
+    "Legacy JSON vectors are promoted to their binary form, bounded by a wall-clock budget. A large legacy index finishes over successive post runs instead of blocking this one, and the remaining count is always declared.",
   analyze:
     "SQLite's own ANALYZE, so the query planner has statistics. Without sqlite_stat1 it guesses: measured on a real 4.8 GB index, that guess cost a full brain_symbol scan per graph hop — about 15s per bb_graph call, and bb_patterns timed out at 45s. With the statistics present the same hops are sub-millisecond. One-time cost around 8s on that index, covered by the single-flight index lock.",
 }
@@ -144,6 +148,19 @@ const FIXES = [
   },
 ]
 
+// The two alias kinds, named from the data rather than from memory. The old copy
+// claimed TSX was "served by the TypeScript analyzer" as if it were a grammar
+// alias: it has its own tree-sitter grammar, and what it shares is the analyzer
+// class. That is a different fact, so it gets its own sentence.
+const joinNames = (items: string[]): string =>
+  items.length === 0 ? "none currently" : items.length === 1 ? items[0]! : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`
+const GRAMMAR_ALIAS_TEXT = joinNames(
+  TRUTH.languages.grammarAliases.map((a) => `${a.id} on ${a.grammarOf}`),
+)
+const ANALYZER_ALIAS_TEXT = joinNames(
+  TRUTH.languages.analyzerAliases.map((a) => `${a.id} on ${a.analyzerOf}`),
+)
+
 export default function DocsPage() {
   return (
     <InstrumentShell active="/docs">
@@ -160,7 +177,7 @@ export default function DocsPage() {
           </p>
           <p className="instr-page-meta">
             {DOCS_FACTS.cli.commands.length} commands · {TRUTH.tools.length} MCP tools ·
-            generated from the real bb CLI · verified by CI
+            generated from the real bb CLI · checked against the registry in CI
           </p>
         </div>
 
@@ -306,12 +323,12 @@ bb stats`}</pre>
                   <div>
                     <h3>Parse — a dedicated grammar per family</h3>
                     <p>
-                      For {PARSERS.length} of the {TRUTH.languages.classified} registry ids a dedicated
-                      analyzer (tree-sitter grammar or hand-written oracle) reads the file with AST
-                      precision. The other {TRUTH.languages.classified - PARSERS.length} — TSX, Sass and
-                      Terraform — are aliases served by the TypeScript, CSS and HCL analyzers rather
-                      than separate languages, so the editor lane can never exceed the analyzer set.
-                      See the{" "}
+                      Every one of the {TRUTH.languages.classified} registry ids resolves to a real
+                      tree-sitter grammar ({TRUTH.languages.dedicatedParsers} of them), grouped into{" "}
+                      {PARSERS.length} analyzers. An id can share another id&rsquo;s grammar —{" "}
+                      {GRAMMAR_ALIAS_TEXT} — or share another id&rsquo;s analyzer while keeping its own
+                      grammar ({ANALYZER_ALIAS_TEXT}), which is why the id count is larger than the
+                      analyzer count. Both lists are read from the engine, not typed here. See the{" "}
                       <Link href="/languages">language reference</Link> for the per-family depth label.
                     </p>
                   </div>
@@ -964,7 +981,7 @@ bb stats                     # committed counts for the current project`}</pre>
 
             <footer className="docs-foot">
               <p>
-                Documentation is generated against the current CLI surface and verified by CI. Some
+                Documentation is generated against the current CLI surface, and CI fails the build when the committed data stops agreeing with it. Some
                 safety and semantic features depend on index freshness, grammar availability, and an
                 active language server.
               </p>
