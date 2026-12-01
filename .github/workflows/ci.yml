@@ -9,6 +9,13 @@ permissions:
   contents: read
 
 jobs:
+  # The site renders product facts, so a build that passes is not the same as a
+  # site that is TRUE — the old workflow ran only typecheck+build, and that is
+  # how the committed data sat two releases stale while every check went green.
+  #
+  # This job checks the committed data against itself (byte-identity with a fresh
+  # generation is not possible without the product checkout here, so the check is
+  # an internal-consistency audit that needs nothing outside this repo).
   verify:
     runs-on: ubuntu-latest
     steps:
@@ -18,5 +25,35 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Verify generated data is self-consistent
+        run: npm run verify-data
       - run: npm run typecheck
       - run: npm run build
+
+  # Runs when the product checkout is available (cron on the org runner, or a
+  # manual dispatch with BB_BRAIN_ROOT set). This is the check that actually
+  # catches drift: it regenerates every data file from the product and fails if
+  # the committed copy differs.
+  drift:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check out the product
+        uses: actions/checkout@v4
+        with:
+          repository: backbencher-hq/backbencher-brain
+          path: .product
+      - run: npm ci
+        working-directory: .product
+      - run: npm run build
+        working-directory: .product
+      - name: Regenerate the site data from the product
+        env:
+          BB_BRAIN_ROOT: ${{ github.workspace }}/.product
+        run: npm run data:check

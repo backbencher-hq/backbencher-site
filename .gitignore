@@ -19,6 +19,10 @@ build/
 coverage/
 .astro/
 
+# raw bb responses captured by scripts/atlas/collect.sh (inputs to the atlas
+# generator, not shipped: the digest-stamped outputs in src/data/atlas are)
+.atlas-work/
+
 # local review tooling (screenshots, temporary browser profiles)
 .shots/
 .vercel
