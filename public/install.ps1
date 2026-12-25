@@ -49,10 +49,66 @@ $BinaryName = "bb-$OS-$ArchName.exe"
 
 Write-Host "Installing Backbencher (bb) for $OS-$ArchName..." -ForegroundColor Cyan
 
-function Install-ViaNpm {
+# Find an npm that this PowerShell session can actually run.
+#
+# WHY THIS EXISTS (measured 2026-12-24): a Windows user with npm working in cmd
+# ran `irm ... | iex` in PowerShell, got "npm is not on PATH; using a GitHub
+# release binary instead", and was then told there is no prebuilt windows-x64
+# binary — a failure that should never be reached, because npm IS installed.
+# Node installers (nvm-windows, fnm, Volta, Scoop, the MSI) do not always put
+# npm on the PATH PowerShell inherits, and a cmd session and a PowerShell
+# session can disagree. So: look where npm is, not only on PATH.
+function Find-Npm {
+    if ($env:BB_NPM) {
+        if (Test-Path $env:BB_NPM) { return $env:BB_NPM }
+        Fail "BB_NPM='$env:BB_NPM' was set but does not exist" @(
+            "Unset BB_NPM, or set it to the full path of npm.cmd"
+        )
+    }
+    $cmd = Get-Command npm -ErrorAction SilentlyContinue | Where-Object { $_.CommandType -eq "Application" } | Select-Object -First 1
+    if ($cmd) { return $cmd.Source }
+    $candidates = @()
+    if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles "nodejs\npm.cmd") }
+    if (${env:ProgramFiles(x86)}) { $candidates += (Join-Path ${env:ProgramFiles(x86)} "nodejs\npm.cmd") }
+    if ($env:APPDATA) { $candidates += (Join-Path $env:APPDATA "npm\npm.cmd") }
+    if ($env:APPDATA) { $candidates += (Join-Path $env:APPDATA "nvm\npm.cmd") }
+    if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA "Programs\nodejs\npm.cmd") }
+    if ($env:NVM_HOME) { $candidates += (Join-Path $env:NVM_HOME "npm.cmd") }
+    if ($env:NVM_SYMLINK) { $candidates += (Join-Path $env:NVM_SYMLINK "npm.cmd") }
+    if ($env:USERPROFILE) {
+        $candidates += (Join-Path $env:USERPROFILE "scoop\shims\npm.cmd")
+        $candidates += (Join-Path $env:USERPROFILE ".volta\bin\npm.cmd")
+    }
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { return $c }
+    }
+    try {
+        $where = & where.exe npm 2>$null
+        if ($LASTEXITCODE -eq 0 -and $where) { return ($where | Select-Object -First 1).Trim() }
+    } catch { }
+    return $null
+}
+
+# Does this tag actually publish the standalone binary for this OS/arch?
+# Checked BEFORE claiming "falling back to a release binary": no release has
+# ever shipped one, and on Windows the old message sent a user to a 404 with a
+# red stack trace when the real answer was "npm is required".
+function Test-ReleaseHasBinary {
+    try {
+        $Api = if ($VersionPinned) {
+            "https://api.github.com/repos/$Repo/releases/tags/v$Version"
+        } else {
+            "https://api.github.com/repos/$Repo/releases/latest"
+        }
+        $Release = Invoke-RestMethod -Uri $Api -UseBasicParsing
+        return [bool]($Release.assets | Where-Object { $_.name -eq $BinaryName })
+    } catch { return $false }
+}
+
+function Install-ViaNpm([string]$Npm = "npm") {
     $Spec = if ($VersionPinned) { "$NpmPackage@$Version" } else { "$NpmPackage@latest" }
     Write-Host "Installing $Spec with npm..." -ForegroundColor Cyan
-    & npm install -g $Spec 2>&1 | Out-Host
+    & $Npm install -g $Spec 2>&1 | Out-Host
     return ($LASTEXITCODE -eq 0)
 }
 
@@ -142,14 +198,17 @@ $FinalPath = ""
 
 switch ($Channel) {
     "npm" {
-        if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-            Fail "BB_INSTALL_CHANNEL=npm but npm is not on PATH" @(
+        $NpmCmd = Find-Npm
+        if (-not $NpmCmd) {
+            Fail "BB_INSTALL_CHANNEL=npm but npm was not found (not on PATH or in a common install location)" @(
                 "Install Node.js >= 18 (https://nodejs.org) and re-run.",
-                "Or use a release binary: `$env:BB_INSTALL_CHANNEL='release'; irm https://backbencher.cc/install.ps1 | iex"
+                "If npm is already installed, add its directory to PATH or set `$env:BB_NPM = 'C:\path\to\npm.cmd'"
             )
         }
-        if (-not (Install-ViaNpm)) {
-            Fail "npm install -g $NpmPackage failed (see npm output above)" @()
+        if (-not (Install-ViaNpm $NpmCmd)) {
+            Fail "npm install -g $NpmPackage failed (see npm output above)" @(
+                "Try the exact command in a new terminal: npm install -g $NpmPackage@latest"
+            )
         }
         $InstalledVia = "npm"
     }
@@ -158,18 +217,31 @@ switch ($Channel) {
         $InstalledVia = "release"
     }
     { $_ -in @("auto", "") } {
-        if (Get-Command npm -ErrorAction SilentlyContinue) {
-            if (Install-ViaNpm) {
+        $NpmCmd = Find-Npm
+        if ($NpmCmd) {
+            if (Install-ViaNpm $NpmCmd) {
                 $InstalledVia = "npm"
-            } else {
+            } elseif (Test-ReleaseHasBinary) {
                 Write-Host "npm install failed; falling back to a GitHub release binary." -ForegroundColor Yellow
                 $FinalPath = Install-ViaRelease
                 $InstalledVia = "release"
+            } else {
+                Fail "npm install -g $NpmPackage failed (see npm output above)" @(
+                    "Try the exact command in a new terminal: npm install -g $NpmPackage@latest",
+                    "If a proxy or registry is blocking npm, fix it and re-run this installer"
+                )
             }
-        } else {
+        } elseif (Test-ReleaseHasBinary) {
             Write-Host "npm is not on PATH; using a GitHub release binary instead." -ForegroundColor Yellow
             $FinalPath = Install-ViaRelease
             $InstalledVia = "release"
+        } else {
+            Fail "npm was not found on PATH or in a common install location, and no prebuilt $OS-$ArchName binary is published for this release" @(
+                "npm is the supported install path: install Node.js >= 18 from https://nodejs.org",
+                "Then open a NEW terminal and run: npm install -g $NpmPackage@latest",
+                "If npm is already installed (it works in cmd), set `$env:BB_NPM = 'C:\path\to\npm.cmd'` or add Node's directory to PATH",
+                "Or run the install from cmd: npm install -g $NpmPackage@latest"
+            )
         }
     }
     default {
@@ -229,9 +301,16 @@ if ($InstalledVia -eq "npm") {
         Write-Host "✅ Installed via npm. Run: bb --version" -ForegroundColor Green
     } else {
         $NpmPrefix = ""
-        try { $NpmPrefix = (& npm prefix -g 2>$null) } catch { }
+        try {
+            $NpmForPrefix = if ($NpmCmd) { $NpmCmd } else { "npm" }
+            $NpmPrefix = (& $NpmForPrefix prefix -g 2>$null)
+        } catch { }
         Write-Host "✅ Installed via npm." -ForegroundColor Green
-        Write-Host "   bb is not on PATH yet - add $NpmPrefix to PATH, then run: bb --version"
+        if ($NpmPrefix) {
+            Write-Host "   bb is not on PATH yet - add $NpmPrefix to PATH, then run: bb --version"
+        } else {
+            Write-Host "   Open a new terminal, then run: bb --version"
+        }
     }
 } else {
     Write-Host "✅ Installed to $FinalPath" -ForegroundColor Green

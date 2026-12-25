@@ -112,15 +112,33 @@ echo "Installing Backbencher (bb) for ${OS_NAME}-${ARCH_NAME}…"
 # ---------------------------------------------------------------------------
 # Channel 1 (primary): npm. Version-exact, no platform assets to go missing.
 # ---------------------------------------------------------------------------
+# Find an npm this shell can run — not only on PATH (same repair as the
+# PowerShell installer: a Node installed by nvm/fnm/Volta/Homebrew can be off
+# the PATH of a fresh shell, and the old code then fell through to a release
+# binary that no release ships).
+find_npm() {
+    if [ -n "${BB_NPM:-}" ]; then
+        if [ -x "$BB_NPM" ]; then printf '%s' "$BB_NPM"; return 0; fi
+        fail "BB_NPM='${BB_NPM}' was set but is not executable" "Unset BB_NPM, or point it at your npm binary"
+    fi
+    if command -v npm >/dev/null 2>&1; then command -v npm; return 0; fi
+    local c
+    for c in "$HOME/.nvm/current/bin/npm" "$HOME/.volta/bin/npm" "$HOME/.local/share/fnm/aliases/default/bin/npm" \
+             "/opt/homebrew/bin/npm" "/usr/local/bin/npm" "$HOME/.local/bin/npm"; do
+        if [ -x "$c" ]; then printf '%s' "$c"; return 0; fi
+    done
+    return 1
+}
+
 install_via_npm() {
-    local spec
+    local npm_bin="$1" spec
     if [ "$PINNED" = 1 ]; then
         spec="${NPM_PACKAGE}@${VERSION}"
     else
         spec="${NPM_PACKAGE}@latest"
     fi
     echo "Installing ${spec} with npm…"
-    npm install -g "$spec"
+    "$npm_bin" install -g "$spec"
 }
 
 # Does this tag publish a standalone binary for this OS/arch? No release since
@@ -208,29 +226,61 @@ install_via_release() {
 
 INSTALLED_VIA=""
 
+# Does this tag actually publish the standalone binary for this OS/arch?
+# Ask before telling a user we are falling back to one: the old message sent
+# them to a 404 when the real answer was "npm is the supported path".
+release_available() {
+    local tag="$1" json
+    json="$(fetch_stdout "https://api.github.com/repos/${REPO}/releases/tags/${tag}")" || return 1
+    printf '%s' "$json" | grep -q "\"name\": *\"${BINARY_NAME}\"" || return 1
+    return 0
+}
+
 case "${CHANNEL}" in
     npm)
-        command -v npm >/dev/null 2>&1 \
-            || fail "BB_INSTALL_CHANNEL=npm but npm is not on PATH" \
+        NPM_BIN="$(find_npm)" || fail "BB_INSTALL_CHANNEL=npm but npm was not found (not on PATH or in a common install location)" \
                     "Install Node.js >= 18 (https://nodejs.org) and re-run." \
-                    "Or use a release binary: BB_INSTALL_CHANNEL=release curl -fsSL https://backbencher.cc/install.sh | bash"
-        install_via_npm || fail "npm install -g ${NPM_PACKAGE} failed (see npm output above)"
+                    "If npm is installed, set BB_NPM=/path/to/npm or add its directory to PATH"
+        install_via_npm "$NPM_BIN" || fail "npm install -g ${NPM_PACKAGE} failed (see npm output above)" \
+                    "Try the exact command in a new terminal: npm install -g ${NPM_PACKAGE}@latest"
         INSTALLED_VIA="npm"
         ;;
     release)
         install_via_release
         ;;
     auto|"")
-        if command -v npm >/dev/null 2>&1; then
-            if install_via_npm; then
+        NPM_BIN="$(find_npm)" || NPM_BIN=""
+        if [ -n "$NPM_BIN" ]; then
+            if install_via_npm "$NPM_BIN"; then
                 INSTALLED_VIA="npm"
             else
-                echo "npm install failed; falling back to a GitHub release binary." >&2
-                install_via_release
+                TAG_FOR_CHECK="${VERSION:+v${VERSION}}"
+                if [ -z "$TAG_FOR_CHECK" ]; then
+                    TAG_FOR_CHECK="$(fetch_stdout "https://api.github.com/repos/${REPO}/releases/latest" | tr ',' '\n' | awk -F'"' '/tag_name/ {print $4; exit}')"
+                fi
+                if [ -n "$TAG_FOR_CHECK" ] && release_available "$TAG_FOR_CHECK"; then
+                    echo "npm install failed; falling back to a GitHub release binary." >&2
+                    install_via_release
+                else
+                    fail "npm install -g ${NPM_PACKAGE} failed (see npm output above)" \
+                        "Try the exact command in a new terminal: npm install -g ${NPM_PACKAGE}@latest" \
+                        "If a proxy or registry is blocking npm, fix it and re-run this installer"
+                fi
             fi
         else
-            echo "npm is not on PATH; using a GitHub release binary instead." >&2
-            install_via_release
+            TAG_FOR_CHECK="${VERSION:+v${VERSION}}"
+            if [ -z "$TAG_FOR_CHECK" ]; then
+                TAG_FOR_CHECK="$(fetch_stdout "https://api.github.com/repos/${REPO}/releases/latest" | tr ',' '\n' | awk -F'"' '/tag_name/ {print $4; exit}')"
+            fi
+            if [ -n "$TAG_FOR_CHECK" ] && release_available "$TAG_FOR_CHECK"; then
+                echo "npm is not on PATH; using a GitHub release binary instead." >&2
+                install_via_release
+            else
+                fail "npm was not found on PATH or in a common install location, and no prebuilt ${OS_NAME}-${ARCH_NAME} binary is published for this release" \
+                    "npm is the supported install path: install Node.js >= 18 from https://nodejs.org" \
+                    "Then run: npm install -g ${NPM_PACKAGE}@latest" \
+                    "If npm is installed, set BB_NPM=/path/to/npm or add its directory to PATH"
+            fi
         fi
         ;;
     *)
